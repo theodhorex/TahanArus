@@ -1,0 +1,193 @@
+import { AlertTriangle, PlugZap, Unplug, Cpu, Globe } from 'lucide-react';
+import type { NetworkBarProps } from '../lib/componentContracts.ts';
+import { EXPECTED_CHAIN_ID } from '../lib/wagmi.ts';
+
+function shortAddress(address: `0x${string}`): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+export function NetworkBar({
+  mode,
+  onModeChange,
+  wallet,
+  hasLiveContracts,
+  onConnectWallet,
+  onDisconnectWallet,
+  onSwitchToBscTestnet,
+}: NetworkBarProps) {
+  const showWrongChainWarning = wallet.isConnected && !wallet.isCorrectNetwork;
+  const showMissingDeployNotice = mode === 'testnet' && !hasLiveContracts;
+
+  return (
+    <header
+      className="network-header"
+      style={{
+        background: 'var(--surface)',
+        borderBottom: '1px solid var(--line)',
+        position: 'sticky',
+        top: 0,
+        zIndex: 20,
+      }}
+    >
+      <div
+        className="container-wide"
+        style={{
+          paddingTop: '12px',
+          paddingBottom: '12px',
+          display: 'grid',
+          gap: '10px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32" rx="7" fill="#006354" />
+              <path
+                d="M8 16h16M16 8v16M10.5 10.5l11 11"
+                stroke="#b6f3c8"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+            <div>
+              <div
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontWeight: 700,
+                  fontSize: '1.1rem',
+                  lineHeight: 1.1,
+                }}
+              >
+                TahanArus
+              </div>
+              <div className="mono" style={{ fontSize: '11px', color: 'var(--muted)' }}>
+                Zama FHEVM · BSC Testnet ({EXPECTED_CHAIN_ID})
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <div
+              role="group"
+              aria-label="Pilih mode aplikasi"
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+            >
+              <button
+                type="button"
+                aria-pressed={mode === 'local'}
+                onClick={() => onModeChange('local')}
+              >
+                <Cpu size={14} aria-hidden="true" />
+                <span>Simulasi Lokal</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'testnet'}
+                onClick={() => onModeChange('testnet')}
+              >
+                <Globe size={14} aria-hidden="true" />
+                <span>Demo Testnet BSC</span>
+              </button>
+            </div>
+
+            {wallet.isConnected && wallet.address ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: '12.5px',
+                    padding: '6px 10px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--surface-subtle)',
+                    border: '1px solid var(--line)',
+                  }}
+                >
+                  {shortAddress(wallet.address)} · chain {wallet.chainId ?? '?'}
+                </span>
+                <button type="button" onClick={onDisconnectWallet}>
+                  <Unplug size={14} aria-hidden="true" />
+                  <span>Putuskan</span>
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="btn-primary" onClick={onConnectWallet}>
+                <PlugZap size={15} aria-hidden="true" />
+                <span>Hubungkan Dompet</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showWrongChainWarning && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--red-bg)',
+              border: '1px solid var(--red-border)',
+              color: 'var(--red-ink)',
+              fontSize: '13.5px',
+              fontWeight: 600,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>
+                Jaringan dompet berada di chain {wallet.chainId}. Pindah ke BNB Smart Chain Testnet
+                (ID {EXPECTED_CHAIN_ID}) untuk melanjutkan transaksi testnet.
+              </span>
+            </div>
+            <button type="button" className="btn-danger" onClick={onSwitchToBscTestnet}>
+              Pindah ke BSC Testnet ({EXPECTED_CHAIN_ID})
+            </button>
+          </div>
+        )}
+
+        {showMissingDeployNotice && (
+          <div
+            role="status"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '9px 12px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--yellow-bg)',
+              border: '1px solid var(--yellow-border)',
+              color: 'var(--yellow-ink)',
+              fontSize: '13px',
+              fontWeight: 600,
+            }}
+          >
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>
+              Mode Testnet BSC dipilih, namun alamat kontrak chain {EXPECTED_CHAIN_ID} belum
+              terpasang. Gunakan Mode Simulasi Lokal untuk mencoba alur penuh sekarang.
+            </span>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
