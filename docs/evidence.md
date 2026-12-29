@@ -26,6 +26,19 @@ node --import tsx scripts/run-bots.ts
 
 Pada simulasi empat bot, harga spot turun 3,88% saat Hijau, 1,58% saat Kuning dan 0% saat Merah sebelum pembelian penyeimbang. [Matriks integrasi dan cara memeriksa skrip](../contracts/scripts/README.md).
 
+### Aplikasi web lokal (`T16–T21` lokal)
+
+Dari `web/`, seluruh pengujian unit (`7/7` mencakup mesin risiko, simulasi brankas/pool, penjaga chain `97`, serta pembersihan state saat ganti dompet `A14`/`F12`), pemeriksaan tipe (`npm run typecheck`), dan `npm run build` (`vite build`) lulus.
+
+```sh
+cd web
+npm test
+npm run typecheck
+npm run build
+```
+
+Pemeriksaan peramban lokal (`1280x800` desktop dan `360x780` seluler) memverifikasi alur `Flash Crash (Merah)` -> tutup epoch -> bukti KMS simulasi -> verifikasi sinyal `MERAH` -> penolakan jual `CircuitBreakerRed` di brankas -> pembelian penyelamatan `A07` lolos -> penolakan dekripsi akun luar `A11` -> layar bukti publik tanpa login dompet serta persistensi muat ulang `A14`, tanpa gulir horizontal (`overflowX: false`).
+
 ## BSC Testnet
 
-Belum ada transaksi proyek atau bukti dekripsi di chain 97 pada pemeriksaan ini.
+Belum ada transaksi proyek atau bukti dekripsi di chain 97 pada pemeriksaan ini. Transaksi dompet nyata di mode Testnet BSC dan deployment hosting HTTPS publik (`T22`) menunggu dompet uji `T01` serta persetujuan Theo.
