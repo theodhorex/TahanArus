@@ -2,7 +2,7 @@
 
 ## Lokal
 
-PRD pada lampiran channel identik dengan specs/TahanArus.spec.md. Acuan Node telah dijalankan ulang, lihat [bukti](evidence.md). Pengembangan kontrak berjalan lokal. Hasil kompilasi, tes FHEVM dan integrasi menunggu verifikasi.
+PRD pada lampiran channel identik dengan specs/TahanArus.spec.md. Acuan Node telah dijalankan ulang, lihat [bukti](evidence.md). Build, pemeriksaan tipe, tes kontrak, dan integrasi lokal telah lulus. Rincian dan perintah uji ada di catatan bukti.
 
 ## BSC Testnet
 
