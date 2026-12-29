@@ -1,15 +1,7 @@
 import { useState } from 'react';
-import {
-  ArrowRight,
-  Lock,
-  ShieldAlert,
-  ShieldCheck,
-  SlidersHorizontal,
-  FileCheck2,
-  EyeOff,
-} from 'lucide-react';
+import { ArrowDown, ArrowRight, Lock, ShieldCheck } from 'lucide-react';
 import type { SignalCode } from '../lib/types.ts';
-import { HalftoneCascadeCanvas } from './HalftoneCascadeCanvas.tsx';
+import { IsometricCipherCube } from './IsometricCipherCube.tsx';
 import { SignalBadge } from './SignalBadge.tsx';
 
 export type WorkbenchTabKey = 'arena' | 'mandate' | 'privacy' | 'proof';
@@ -19,578 +11,658 @@ interface LandingPageProps {
   onEnterWorkbench: (tab: WorkbenchTabKey) => void;
 }
 
-const SIGNAL_PREVIEW: Record<
+const PIPELINE_STEPS = [
+  {
+    num: '01',
+    title: 'Bot mengirim niat',
+    summary: 'Ukuran USD, arah jual/beli, dan bucket aset dienkripsi lokal sebelum masuk kontrak.',
+    detail: 'submitIntent(encSizeUsd, encIsSell, encBucket, inputProof) — maks. 1 kali per agen per epoch 60 detik.',
+  },
+  {
+    num: '02',
+    title: 'Epoch ditutup',
+    summary: 'Minimal dua agen unik agar satu bot nakal tak bisa memicu rem sendirian.',
+    detail: 'closeEpoch() mengunci epoch; jika peserta di bawah kuorum (<2), sinyal langsung HIJAU tanpa dekripsi.',
+  },
+  {
+    num: '03',
+    title: 'Skor FHE dihitung',
+    summary: 'Empat metrik dihitung homomorfik tanpa pembagian oleh variabel terenkripsi.',
+    detail: 'VOL_CAP = 1.000.000, VEL_CAP = 300, ambang KUNING = 4.500 bps, ambang MERAH = 7.000 bps.',
+  },
+  {
+    num: '04',
+    title: 'KMS sahkan 2-bit',
+    summary: 'Hanya eSignal 2-bit yang ditandai untuk dekripsi publik dan diverifikasi tanda tangannya.',
+    detail: 'FHE.makePubliclyDecryptable(eSignal) + verifySignal(epochId, clearSignal, proof) via FHE.checkSignatures.',
+  },
+  {
+    num: '05',
+    title: 'Vault tegakkan rem',
+    summary: 'Kuning memangkas batas 50%, Merah menahan jual, beli penyelamatan tetap jalan.',
+    detail: 'TTL 180 detik memulihkan sinyal ke HIJAU otomatis; withdrawAll() dan revokeAgent() tak pernah terkunci.',
+  },
+] as const;
+
+const BOT_SIM_ROWS: Record<
   SignalCode,
   {
     scoreBps: string;
-    poolImpact: string;
-    vaultRule: string;
-    whaleSellOutcome: string;
-    rescueBuyOutcome: string;
+    spotImpact: string;
+    bots: Array<{
+      name: string;
+      intent: string;
+      ciphertext: string;
+      outcome: string;
+      statusTone: 'ok' | 'warn' | 'blocked';
+    }>;
   }
 > = {
   0: {
     scoreBps: '1.816 bps',
-    poolImpact: '-3,88% spot',
-    vaultRule: '100% kuota mandat aktif',
-    whaleSellOutcome: 'Jual lolos sesuai batas per transaksi',
-    rescueBuyOutcome: 'Beli penyeimbang lolos',
+    spotImpact: '-3,88%',
+    bots: [
+      {
+        name: 'Health Guard',
+        intent: 'Beli penahan $18k (mBNB)',
+        ciphertext: '0x94a2…7e11',
+        outcome: 'Lolos 100% mandat',
+        statusTone: 'ok',
+      },
+      {
+        name: 'Grid Runner',
+        intent: 'Jual rutin $24k (mETH)',
+        ciphertext: '0x3c18…b409',
+        outcome: 'Lolos 100% mandat',
+        statusTone: 'ok',
+      },
+      {
+        name: 'Range Keeper',
+        intent: 'Beli seimbang $15k (mBTCB)',
+        ciphertext: '0x71d0…92aa',
+        outcome: 'Lolos 100% mandat',
+        statusTone: 'ok',
+      },
+      {
+        name: 'Whale Bot',
+        intent: 'Jual $40k (mBNB)',
+        ciphertext: '0x5f8c…11e0',
+        outcome: 'Lolos 100% mandat',
+        statusTone: 'ok',
+      },
+    ],
   },
   1: {
     scoreBps: '5.002 bps',
-    poolImpact: '-1,58% spot',
-    vaultRule: 'Rem 50% (setengah sisa batas)',
-    whaleSellOutcome: 'Jual di atas 50% ditolak (ExceedsYellowThrottle)',
-    rescueBuyOutcome: 'Beli penyeimbang tetap lolos',
+    spotImpact: '-1,58%',
+    bots: [
+      {
+        name: 'Health Guard',
+        intent: 'Beli penahan $30k (mBNB)',
+        ciphertext: '0x94a2…7e11',
+        outcome: 'Beli penyelamatan lolos',
+        statusTone: 'ok',
+      },
+      {
+        name: 'Grid Runner',
+        intent: 'Jual $120k (mBNB)',
+        ciphertext: '0x3c18…b409',
+        outcome: 'Dipangkas ke batas 50%',
+        statusTone: 'warn',
+      },
+      {
+        name: 'Range Keeper',
+        intent: 'Jual $140k (mBNB)',
+        ciphertext: '0x71d0…92aa',
+        outcome: 'Dipangkas ke batas 50%',
+        statusTone: 'warn',
+      },
+      {
+        name: 'Whale Bot',
+        intent: 'Jual penuh melebihi 50%',
+        ciphertext: '0x5f8c…11e0',
+        outcome: 'Ditolak (ExceedsYellowThrottle)',
+        statusTone: 'blocked',
+      },
+    ],
   },
   2: {
     scoreBps: '8.026 bps',
-    poolImpact: '0,00% jual',
-    vaultRule: 'Blokir jual selama TTL 180 dtk',
-    whaleSellOutcome: 'Jual ditolak on-chain (CircuitBreakerRed)',
-    rescueBuyOutcome: 'Beli penyeimbang & withdrawAll() tetap lolos',
+    spotImpact: '0,00% jual',
+    bots: [
+      {
+        name: 'Health Guard',
+        intent: 'Beli penyelamatan $45k (mBNB)',
+        ciphertext: '0x94a2…7e11',
+        outcome: 'Tetap lolos (isSell = false)',
+        statusTone: 'ok',
+      },
+      {
+        name: 'Grid Runner',
+        intent: 'Jual panik $280k (mBNB)',
+        ciphertext: '0x3c18…b409',
+        outcome: 'Ditolak (CircuitBreakerRed)',
+        statusTone: 'blocked',
+      },
+      {
+        name: 'Range Keeper',
+        intent: 'Jual panik $260k (mBNB)',
+        ciphertext: '0x71d0…92aa',
+        outcome: 'Ditolak (CircuitBreakerRed)',
+        statusTone: 'blocked',
+      },
+      {
+        name: 'Whale Bot',
+        intent: 'Jual panik $420k (mBNB)',
+        ciphertext: '0x5f8c…11e0',
+        outcome: 'Ditolak (CircuitBreakerRed)',
+        statusTone: 'blocked',
+      },
+    ],
   },
 };
 
 export function LandingPage({ hasLiveContracts, onEnterWorkbench }: LandingPageProps) {
-  const [previewSignal, setPreviewSignal] = useState<SignalCode>(2);
-  const currentPreview = SIGNAL_PREVIEW[previewSignal];
+  const [heroSignal, setHeroSignal] = useState<SignalCode>(2);
+  const [activeStep, setActiveStep] = useState(2);
+  const simView = BOT_SIM_ROWS[heroSignal];
+
+  function cycleHeroSignal() {
+    setHeroSignal((prev) => ((prev + 1) % 3) as SignalCode);
+  }
 
   return (
-    <div className="landing-root">
-      <header className="landing-hero" aria-labelledby="landing-hero-title">
-        <HalftoneCascadeCanvas />
+    <div className="fab-page">
+      {/* Floating Glass Header */}
+      <header className="fab-header">
+        <a href="#top" className="fab-glass fab-brand-pill">
+          <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#006354" />
+            <path
+              d="M8 16h16M16 8v16M10.5 10.5l11 11"
+              stroke="#b6f3c8"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span>TahanArus</span>
+        </a>
 
-        <nav className="landing-nav" aria-label="Navigasi beranda TahanArus">
-          <a href="#landing-hero-title" className="landing-brand">
-            <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
-              <rect width="32" height="32" rx="7" fill="#006354" />
-              <path
-                d="M8 16h16M16 8v16M10.5 10.5l11 11"
-                stroke="#b6f3c8"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>TahanArus</span>
+        <nav className="fab-glass fab-nav-pill" aria-label="Navigasi beranda">
+          <a href="#mekanisme" className="fab-nav-link">
+            Mekanisme
           </a>
+          <a href="#rekam-uji" className="fab-nav-link">
+            Rekam Uji
+          </a>
+          <a href="#empat-bot" className="fab-nav-link">
+            4 Bot &amp; Aturan
+          </a>
+          <a href="#akses" className="fab-nav-link">
+            Mode Akses
+          </a>
+          <a
+            href="#bukti"
+            className="fab-nav-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onEnterWorkbench('proof');
+            }}
+          >
+            Bukti Publik
+          </a>
+        </nav>
 
-          <div className="landing-nav-links">
-            <a href="#mekanisme" className="landing-nav-link">
-              Mekanisme
-            </a>
-            <a href="#arsitektur" className="landing-nav-link">
-              Arsitektur
-            </a>
-            <a href="#privasi" className="landing-nav-link">
-              Batas Privasi
-            </a>
-            <a
-              href="#bukti"
-              className="landing-nav-link"
-              onClick={(event) => {
-                event.preventDefault();
-                onEnterWorkbench('proof');
-              }}
-            >
-              Bukti Publik
-            </a>
-          </div>
-
+        <div className="fab-header-actions">
           <button
             type="button"
-            className="landing-nav-cta"
+            className="fab-pill-btn-dark"
             onClick={() => onEnterWorkbench('arena')}
           >
             Buka Simulator
           </button>
-        </nav>
-
-        <div className="landing-copy">
-          <div className="landing-kicker">
-            <Lock size={12} aria-hidden="true" />
-            <span>Zama FHEVM · BNB Privacy Hackathon</span>
-          </div>
-
-          <h1 id="landing-hero-title" className="landing-h1">
-            <span className="landing-h1-muted">Menahan Kepanikan,</span>
-            <span>Menjaga Privasi Bot.</span>
-          </h1>
-
-          <p className="landing-sub">
-            Agen DeFi berkoordinasi dalam ciphertext FHE sebelum menyentuh pool likuiditas. Hanya
-            sinyal rem 2-bit yang dibuka ke publik; rencana transaksi tetap tertutup dari pemburu MEV.
-          </p>
-
-          <div className="landing-cta-row">
-            <div className="landing-cta-glow">
-              <button
-                type="button"
-                className="landing-cta-primary"
-                onClick={() => onEnterWorkbench('arena')}
-              >
-                <span>Coba Simulasi Flash Crash</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="landing-cta-secondary"
-              onClick={() => onEnterWorkbench('proof')}
-            >
-              Lihat Bukti Publik
-            </button>
-          </div>
-        </div>
-
-        <div className="landing-stack" aria-label="Fondasi arsitektur TahanArus">
-          <span className="landing-stack-item">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M10 1l8 4.5v9L10 19l-8-4.5v-9zM10 5.5L5.5 8v4l4.5 2.5 4.5-2.5V8z" />
-            </svg>
-            Zama FHEVM
-          </span>
-          <span className="landing-stack-item">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M10 2l4 4-4 4-4-4zm-6 6l3 3-3 3-3-3zm12 0l3 3-3 3-3-3zm-6 4l4 4-4 4-4-4z" />
-            </svg>
-            BNB Chain 97
-          </span>
-          <span className="landing-stack-item">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M3 16l4-10 3 5 3-7 4 12z" />
-            </svg>
-            AgentShield 4-Metrik
-          </span>
-          <span className="landing-stack-item">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M4 3h12v4H4zm0 6h12v8H4zm4 2v4h4v-4z" />
-            </svg>
-            empruy Vault
-          </span>
-          <span className="landing-stack-item">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M10 2a8 8 0 110 16 8 8 0 010-16zm0 4a4 4 0 100 8 4 4 0 000-8z" />
-            </svg>
-            KMS 2-Bit Proof
-          </span>
-          <span className="landing-stack-item">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M2 5h16v3H2zm0 5h10v3H2zm0 5h14v3H2z" />
-            </svg>
-            MockPool 4-Aset
-          </span>
         </div>
       </header>
 
       <main id="main-content">
-        {/* Section 2: Paradoks Flash Crash & Simulasi Cepat Interaktif */}
-        <section id="mekanisme" className="landing-section">
-          <div className="container-wide landing-paradox-grid">
-            <div className="container-prose">
-              <p className="eyebrow">01 · Masalah Tabrakan Likuidasi</p>
-              <h2>Mengapa bot DeFi memperparah flash crash?</h2>
-              <p style={{ color: 'var(--muted)', marginTop: '12px' }}>
-                Pada insiden 10–11 Oktober 2025, miliaran dolar posisi terhapus karena ribuan bot
-                mengirim order jual ke pool yang sama secara bersamaan. Berbagi rencana transaksi di
-                jaringan publik mustahil dilakukan karena pemburu MEV langsung melakukan{' '}
-                <em>front-running</em>.
-              </p>
-              <p style={{ color: 'var(--muted)', marginTop: '12px' }}>
-                TahanArus membalik masalah ini: kontrak hanya membuka lampu rem{' '}
-                <strong style={{ color: 'var(--ink)' }}>HIJAU, KUNING, atau MERAH</strong>. Coba
-                ubah kondisi sinyal di sebelah kanan untuk melihat efek nyata di brankas pada
-                simulasi empat bot lokal.
-              </p>
-
-              <div
-                role="group"
-                aria-label="Pratinjau efek rem 2-bit pada brankas"
-                style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '18px' }}
-              >
-                <button
-                  type="button"
-                  aria-pressed={previewSignal === 0}
-                  onClick={() => setPreviewSignal(0)}
-                >
-                  Hijau · Normal
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={previewSignal === 1}
-                  onClick={() => setPreviewSignal(1)}
-                >
-                  Kuning · Rem 50%
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={previewSignal === 2}
-                  onClick={() => setPreviewSignal(2)}
-                >
-                  Merah · Henti Jual
-                </button>
-              </div>
-            </div>
-
-            <aside className="stage-card" aria-live="polite">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '10px',
-                }}
-              >
-                <div>
-                  <p className="eyebrow">Simulasi 4 Bot Lokal · Dampak Nyata</p>
-                  <div className="mono" style={{ fontSize: '13px', color: '#c8dfdb' }}>
-                    Skor acuan: {currentPreview.scoreBps} · Dampak spot: {currentPreview.poolImpact}
-                  </div>
-                </div>
-                <SignalBadge signal={previewSignal} />
-              </div>
-
-              <div
-                style={{
-                  marginTop: '16px',
-                  padding: '14px',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'var(--stage-surface)',
-                  border: '1px solid var(--stage-border)',
-                  display: 'grid',
-                  gap: '10px',
-                  fontSize: '13.5px',
-                }}
-              >
-                <div>
-                  <div className="mono" style={{ fontSize: '11px', color: 'var(--stage-muted)' }}>
-                    TAMPAK PUBLIK DI BSCSCAN (TETAP ACAK)
-                  </div>
-                  <div className="mono" style={{ fontSize: '12.5px', marginTop: '4px' }}>
-                    encSizeUsd: 0x8f41c9e2…00a4 · encIsSell: 0x3b71…91 · encBucket: 0x5d0e…1c
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    borderTop: '1px solid var(--stage-border)',
-                    paddingTop: '10px',
-                    display: 'grid',
-                    gap: '6px',
-                  }}
-                >
-                  <div>
-                    <strong>Aturan Brankas:</strong> {currentPreview.vaultRule}
-                  </div>
-                  <div>
-                    <strong>Whale Bot (Jual):</strong> {currentPreview.whaleSellOutcome}
-                  </div>
-                  <div>
-                    <strong>Health Guard (Beli Penyeimbang):</strong>{' '}
-                    {currentPreview.rescueBuyOutcome}
-                  </div>
-                </div>
-              </div>
-            </aside>
-          </div>
-        </section>
-
-        {/* Section 3: Arsitektur 3 Tahap & Diagram Aliran */}
-        <section id="arsitektur" className="landing-section landing-section-surface">
-          <div className="container-wide">
-            <div className="container-prose">
-              <p className="eyebrow">02 · Aliran Enkripsi ke Penegakan</p>
-              <h2>Tiga lapis pengaman tanpa membocorkan strategi</h2>
-            </div>
-
-            <div className="landing-ledger">
-              <article className="landing-ledger-cell">
-                <span className="mono" style={{ fontSize: '12px', color: 'var(--brand)', fontWeight: 700 }}>
-                  TAHAP 01 · NIAT PRIVAT
-                </span>
-                <h3>Kirim ciphertext ke TahanArusMesh</h3>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '14.5px' }}>
-                  Setiap agen mengirim <span className="mono">encSizeUsd</span>,{' '}
-                  <span className="mono">encIsSell</span>, dan <span className="mono">encBucket</span>{' '}
-                  maksimal satu kali per epoch 60 detik. Akun luar ditolak oleh kontrol akses FHE.
-                </p>
-              </article>
-
-              <article className="landing-ledger-cell">
-                <span className="mono" style={{ fontSize: '12px', color: 'var(--brand)', fontWeight: 700 }}>
-                  TAHAP 02 · DEKRIPSI SELEKTIF 2-BIT
-                </span>
-                <h3>Hitung 4 metrik tanpa pembagian cipher</h3>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '14.5px' }}>
-                  Volume, konsentrasi aset, tekanan jual, dan kecepatan dijumlahkan dalam bilangan
-                  bulat tetap. Hanya <span className="mono">eSignal</span> 2-bit yang disahkan lewat{' '}
-                  <span className="mono">FHE.checkSignatures</span>.
-                </p>
-              </article>
-
-              <article className="landing-ledger-cell">
-                <span className="mono" style={{ fontSize: '12px', color: 'var(--brand)', fontWeight: 700 }}>
-                  TAHAP 03 · MANDAT BRANKAS
-                </span>
-                <h3>Tegakkan rem di TahanArusVault</h3>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '14.5px' }}>
-                  Kuning memangkas batas jual 50%, Merah menolak aksi jual, sementara pembelian
-                  penyelamatan (<span className="mono">isSell = false</span>) dan{' '}
-                  <span className="mono">withdrawAll()</span> tetap lancar dengan pemulihan otomatis
-                  180 detik.
-                </p>
-              </article>
-            </div>
-
-            <div className="landing-diagram-box" aria-label="Diagram alur kontrak TahanArus">
-              <svg
-                viewBox="0 0 920 150"
-                width="100%"
-                style={{ minWidth: '640px', height: 'auto', display: 'block' }}
-                role="img"
-                aria-label="Aliran data dari 4 agen terenkripsi ke TahanArusMesh, verifikasi KMS, hingga TahanArusVault dan MockLiquidityPool"
-              >
-                <defs>
-                  <marker
-                    id="arrow"
-                    viewBox="0 0 10 10"
-                    refX="8"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#006354" />
-                  </marker>
-                </defs>
-                <rect x="10" y="24" width="185" height="96" rx="10" fill="#fffef9" stroke="#9fb0a8" />
-                <text x="26" y="54" fill="#006354" fontSize="11" fontWeight="700" fontFamily="monospace">
-                  4 AGEN DEFI
-                </text>
-                <text x="26" y="78" fill="#132a2c" fontSize="14" fontWeight="700">
-                  Niat Terenkripsi
-                </text>
-                <text x="26" y="100" fill="#465d5c" fontSize="12" fontFamily="monospace">
-                  size, isSell, bucket
-                </text>
-
-                <path d="M195 72h42" stroke="#006354" strokeWidth="2.2" markerEnd="url(#arrow)" />
-
-                <rect x="242" y="16" width="215" height="112" rx="10" fill="#10292d" stroke="#2f565b" />
-                <text x="258" y="46" fill="#a7d4cc" fontSize="11" fontWeight="700" fontFamily="monospace">
-                  TAHANARUSMESH.SOL
-                </text>
-                <text x="258" y="70" fill="#f3f7f6" fontSize="14" fontWeight="700">
-                  Skor FHE 4 Metrik
-                </text>
-                <text x="258" y="92" fill="#c8dfdb" fontSize="12">
-                  Buka hanya eSignal 2-bit
-                </text>
-                <text x="258" y="112" fill="#a7d4cc" fontSize="11.5" fontFamily="monospace">
-                  FHE.checkSignatures(KMS)
-                </text>
-
-                <path d="M457 72h42" stroke="#006354" strokeWidth="2.2" markerEnd="url(#arrow)" />
-
-                <rect x="504" y="24" width="200" height="96" rx="10" fill="#fffef9" stroke="#9fb0a8" />
-                <text x="520" y="54" fill="#006354" fontSize="11" fontWeight="700" fontFamily="monospace">
-                  TAHANARUSVAULT.SOL
-                </text>
-                <text x="520" y="78" fill="#132a2c" fontSize="14" fontWeight="700">
-                  Mandat &amp; Rem Sesi
-                </text>
-                <text x="520" y="100" fill="#465d5c" fontSize="12">
-                  Merah blokir jual · TTL 180d
-                </text>
-
-                <path d="M704 72h36" stroke="#006354" strokeWidth="2.2" markerEnd="url(#arrow)" />
-
-                <rect x="745" y="24" width="165" height="96" rx="10" fill="#ece8dc" stroke="#9fb0a8" />
-                <text x="761" y="54" fill="#132a2c" fontSize="11" fontWeight="700" fontFamily="monospace">
-                  MOCKPOOL AMM
-                </text>
-                <text x="761" y="78" fill="#132a2c" fontSize="14" fontWeight="700">
-                  4 Pasar Uji
-                </text>
-                <text x="761" y="100" fill="#465d5c" fontSize="12" fontFamily="monospace">
-                  mBNB BTCB ETH CAKE
-                </text>
-              </svg>
+        {/* Island 1: Framed Hero */}
+        <section id="top" className="fab-island fab-island-light fab-hero">
+          <div className="fab-telemetry-strip">
+            <span className="fab-mono-eyebrow">
+              {hasLiveContracts
+                ? 'BSC TESTNET CHAIN 97 · KONTRAK TERPASANG'
+                : 'SIMULASI LOKAL TERVERIFIKASI · CHAIN 97 MENUNGGU tBNB'}
+            </span>
+            <div className="fab-chip-row">
+              <span className="fab-chip">
+                <strong>7.320</strong> skenario acuan lulus
+              </span>
+              <span className="fab-chip">
+                <strong>35</strong> tes kontrak FHEVM
+              </span>
+              <span className="fab-chip">
+                <strong>0%</strong> jual lolos saat MERAH
+              </span>
             </div>
           </div>
-        </section>
 
-        {/* Section 4: Batas Privasi Jujur & Bukti Terverifikasi */}
-        <section id="privasi" className="landing-section">
-          <div className="container-wide">
-            <div className="container-prose" style={{ marginBottom: '22px' }}>
-              <p className="eyebrow">03 · Kejujuran Batas &amp; Pengujian</p>
-              <h2>Apa yang benar-benar tertutup dan apa batasnya</h2>
-              <p style={{ color: 'var(--muted)', marginTop: '10px' }}>
-                Seluruh uji acuan Node (7.320 skenario), 35 tes kontrak Hardhat, dan 7 unit tes web
-                sudah lulus di lingkungan lokal. Uji transaksi nyata di BSC Testnet (chain 97)
-                masih menunggu lima dompet uji tBNB.
-              </p>
-            </div>
+          <div className="fab-hero-stage">
+            <h1 className="fab-hero-title">
+              <span className="fab-hero-line1">Niat Privat</span>
+              <span className="fab-hero-line2">
+                <span className="fab-down-circle" aria-hidden="true">
+                  <ArrowDown size={22} />
+                </span>
+                <span>Terkunci</span>
+              </span>
+              <span className="fab-hero-line3">Sebelum Crash Terjadi</span>
+            </h1>
 
-            <div className="landing-table-wrap">
-              <table className="landing-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Komponen Data</th>
-                    <th scope="col">Status di Jaringan</th>
-                    <th scope="col">Penjelasan &amp; Batas Jujur</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="mono">encSizeUsd, encIsSell, encBucket</td>
-                    <td>
-                      <strong style={{ color: 'var(--green-ink)' }}>Terenkripsi Privat</strong>
-                    </td>
-                    <td>
-                      Tidak pernah diberi izin <span className="mono">makePubliclyDecryptable</span>;
-                      pembacaan oleh akun luar ditolak kontrol akses FHE.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="mono">totalVol, sellCount, scoreBps</td>
-                    <td>
-                      <strong style={{ color: 'var(--green-ink)' }}>Terenkripsi Privat</strong>
-                    </td>
-                    <td>
-                      Hanya hasil pembandingan terhadap ambang 4.500 dan 7.000 bps yang menjadi
-                      sinyal 2-bit.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="mono">msg.sender, n, activeSignal (0/1/2)</td>
-                    <td>
-                      <strong>Publik Terverifikasi</strong>
-                    </td>
-                    <td>
-                      Jika hanya 2 agen mengirim dan lampu Merah menyala, tiap pihak bisa mengira
-                      arah rekannya (mitigasi produksi butuh peserta lebih banyak).
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Swap aktual di pool ERC-20</td>
-                    <td>
-                      <strong>Publik Pasca-Rem</strong>
-                    </td>
-                    <td>
-                      TahanArus melindungi niat pra-eksekusi dari MEV; eksekusi yang lolos ke pool
-                      ERC-20 tetap terlihat sampai memakai token rahasia (<span className="mono">cUSDCMock</span>).
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <IsometricCipherCube activeSignal={heroSignal} onPulseClick={cycleHeroSignal} />
           </div>
-        </section>
 
-        {/* Section 5: Pintu Masuk ke 4 Layar Interaktif */}
-        <section className="landing-section landing-section-stage" aria-labelledby="launch-heading">
-          <div className="container-wide">
-            <div className="container-prose">
-              <p className="eyebrow">04 · Workbench Interaktif</p>
-              <h2 id="launch-heading">Masuk langsung ke layar yang ingin diuji</h2>
-              <p style={{ color: '#c8dfdb', marginTop: '10px' }}>
-                Status jaringan saat ini:{' '}
-                {hasLiveContracts
-                  ? 'Kontrak BSC Testnet (chain 97) terdeteksi siap.'
-                  : 'Mode Simulasi Lokal aktif (kontrak chain 97 menunggu dompet uji tBNB).'}
-              </p>
-            </div>
+          <div className="fab-hero-bottom">
+            <p className="fab-hero-desc">
+              Bot DeFi mengirim niat dalam ciphertext ke <span className="mono">TahanArusMesh</span>.
+              Hanya rem 2-bit yang dibuka sebelum likuiditas kolam terkuras — klik kubus di atas
+              untuk menukar sinyal pratinjau (<span className="mono">HIJAU / KUNING / MERAH</span>).
+            </p>
 
-            <div className="landing-launch-grid">
+            <div className="fab-hero-buttons">
               <button
                 type="button"
-                className="landing-launch-btn"
+                className="fab-btn-brand"
                 onClick={() => onEnterWorkbench('arena')}
               >
-                <ShieldAlert size={20} color="#ffd17c" aria-hidden="true" />
-                <div>
-                  <strong style={{ display: 'block', fontSize: '15px' }}>Arena &amp; Epoch</strong>
-                  <span style={{ fontSize: '13px', color: '#c4dad7' }}>
-                    Jalankan skenario Normal, Kuning, atau Flash Crash lalu verifikasi bukti KMS.
-                  </span>
-                </div>
+                Simulasi Flash Crash
               </button>
-
               <button
                 type="button"
-                className="landing-launch-btn"
-                onClick={() => onEnterWorkbench('mandate')}
-              >
-                <SlidersHorizontal size={20} color="#b6f3c8" aria-hidden="true" />
-                <div>
-                  <strong style={{ display: 'block', fontSize: '15px' }}>Brankas &amp; Mandat</strong>
-                  <span style={{ fontSize: '13px', color: '#c4dad7' }}>
-                    Uji jual ditolak saat Merah, beli penyeimbang lolos, cabut izin, dan withdrawAll.
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className="landing-launch-btn"
-                onClick={() => onEnterWorkbench('privacy')}
-              >
-                <EyeOff size={20} color="#9bd2c8" aria-hidden="true" />
-                <div>
-                  <strong style={{ display: 'block', fontSize: '15px' }}>Privacy Inspector</strong>
-                  <span style={{ fontSize: '13px', color: '#c4dad7' }}>
-                    Bandingkan tampilan BscScan vs privat dan uji penolakan akun luar (A11).
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className="landing-launch-btn"
+                className="fab-btn-pill-light"
                 onClick={() => onEnterWorkbench('proof')}
               >
-                <FileCheck2 size={20} color="#f3f7f6" aria-hidden="true" />
-                <div>
-                  <strong style={{ display: 'block', fontSize: '15px' }}>Bukti Publik</strong>
-                  <span style={{ fontSize: '13px', color: '#c4dad7' }}>
-                    Periksa status chain 97, TTL sinyal, dan riwayat epoch tanpa login dompet.
-                  </span>
-                </div>
+                Lihat Bukti Publik
+              </button>
+              <button
+                type="button"
+                className="fab-btn-pill-light"
+                onClick={() => onEnterWorkbench('mandate')}
+              >
+                Brankas &amp; Mandat
               </button>
             </div>
+          </div>
+        </section>
+
+        {/* Island 2: Dark 5-Step Pipeline */}
+        <section id="mekanisme" className="fab-island fab-island-night fab-section-pad">
+          <div className="fab-section-kicker">01 · Alur Enkripsi ke Penegakan</div>
+          <h2 className="fab-display-h2">Dari niat privat ke rem 2-bit</h2>
+
+          <div className="fab-pipeline-grid" role="group" aria-label="Lima tahap alur TahanArus">
+            {PIPELINE_STEPS.map((step, index) => (
+              <button
+                key={step.num}
+                type="button"
+                className="fab-pipeline-step"
+                aria-pressed={activeStep === index}
+                onClick={() => setActiveStep(index)}
+              >
+                <span className="fab-pipeline-num">{step.num}</span>
+                <strong>{step.title}</strong>
+                <span>{step.summary}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="fab-glass-dark fab-pipeline-detail" aria-live="polite">
+            <div>
+              <div className="fab-section-kicker" style={{ marginBottom: '4px' }}>
+                RINCIAN TAHAP {PIPELINE_STEPS[activeStep].num}
+              </div>
+              <div className="mono" style={{ fontSize: '13px', color: '#f3f7f6' }}>
+                {PIPELINE_STEPS[activeStep].detail}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="fab-btn-brand"
+              onClick={() => onEnterWorkbench('privacy')}
+            >
+              Uji Penolakan ACL <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
+        {/* Island 3: Track Record & Interactive 4-Bot Matrix */}
+        <section id="rekam-uji" className="fab-island fab-island-cream fab-section-pad">
+          <div className="fab-proof-header">
+            <div>
+              <div className="fab-section-kicker fab-section-kicker-dark">
+                02 · Rekam Uji &amp; Dampak Pool
+              </div>
+              <h2 className="fab-display-h2">Terbukti di simulasi lokal sebelum ke testnet.</h2>
+            </div>
+
+            <div role="group" aria-label="Pilih skenario sinyal" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              <button type="button" aria-pressed={heroSignal === 0} onClick={() => setHeroSignal(0)}>
+                Hijau (-3,88%)
+              </button>
+              <button type="button" aria-pressed={heroSignal === 1} onClick={() => setHeroSignal(1)}>
+                Kuning (-1,58%)
+              </button>
+              <button type="button" aria-pressed={heroSignal === 2} onClick={() => setHeroSignal(2)}>
+                Merah (0% Jual)
+              </button>
+            </div>
+          </div>
+
+          <div className="fab-matrix-card" aria-live="polite">
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '10px',
+                marginBottom: '14px',
+              }}
+            >
+              <div className="mono" style={{ fontSize: '13px', color: '#2b4744' }}>
+                Skor acuan: <strong>{simView.scoreBps}</strong> · Dampak spot sebelum beli penyeimbang:{' '}
+                <strong>{simView.spotImpact}</strong>
+              </div>
+              <SignalBadge signal={heroSignal} />
+            </div>
+
+            <table className="fab-matrix-table">
+              <thead>
+                <tr>
+                  <th scope="col">Bot Agen</th>
+                  <th scope="col">Niat Privat (Lokal)</th>
+                  <th scope="col">Tampak BscScan</th>
+                  <th scope="col">Keputusan TahanArusVault</th>
+                </tr>
+              </thead>
+              <tbody>
+                {simView.bots.map((bot) => (
+                  <tr key={bot.name}>
+                    <td>
+                      <strong>{bot.name}</strong>
+                    </td>
+                    <td>{bot.intent}</td>
+                    <td className="mono">{bot.ciphertext}</td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          bot.statusTone === 'ok'
+                            ? 'badge-green'
+                            : bot.statusTone === 'warn'
+                              ? 'badge-yellow'
+                              : 'badge-red'
+                        }`}
+                      >
+                        {bot.outcome}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="fab-capsules">
+            <div className="fab-capsule-col">
+              <div className="fab-capsule-pill">
+                <div className="fab-capsule-fill" style={{ height: '100%' }} />
+                <span className="fab-capsule-val">7.320</span>
+              </div>
+              <span className="mono" style={{ fontSize: '12px' }}>
+                Kasus Acuan Node
+              </span>
+            </div>
+
+            <div className="fab-capsule-col">
+              <div className="fab-capsule-pill">
+                <div className="fab-capsule-fill" style={{ height: '100%' }} />
+                <span className="fab-capsule-val">35/35</span>
+              </div>
+              <span className="mono" style={{ fontSize: '12px' }}>
+                Tes Kontrak Hardhat
+              </span>
+            </div>
+
+            <div className="fab-capsule-col">
+              <div className="fab-capsule-pill">
+                <div className="fab-capsule-fill" style={{ height: '100%' }} />
+                <span className="fab-capsule-val">10/10</span>
+              </div>
+              <span className="mono" style={{ fontSize: '12px' }}>
+                Tes Skrip Tooling
+              </span>
+            </div>
+
+            <div className="fab-capsule-col">
+              <div className="fab-capsule-pill">
+                <div className="fab-capsule-fill" style={{ height: '100%' }} />
+                <span className="fab-capsule-val">7/7</span>
+              </div>
+              <span className="mono" style={{ fontSize: '12px' }}>
+                Tes Unit Web
+              </span>
+            </div>
+
+            <div className="fab-capsule-col">
+              <div className="fab-capsule-pill">
+                <div className="fab-capsule-fill" style={{ height: '65%' }} />
+                <span className="fab-capsule-val">180d</span>
+              </div>
+              <span className="mono" style={{ fontSize: '12px' }}>
+                Pemulihan TTL Sinyal
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Island 4: Dark 4-Bot & Privacy Boundaries */}
+        <section id="empat-bot" className="fab-island fab-island-night fab-section-pad">
+          <div className="fab-section-kicker">03 · Empat Bot Demo &amp; Batas Jujur</div>
+          <h2 className="fab-display-h2">Empat agen. Satu mandat ketat.</h2>
+
+          <div className="fab-bot-grid">
+            <div className="fab-glass-dark fab-bot-row">
+              <div>
+                <strong>Health Guard</strong>
+                <div style={{ fontSize: '13px', color: '#b7d2ce' }}>
+                  Pembelian penyeimbang (<span className="mono">isSell = false</span>) tetap lolos saat MERAH.
+                </div>
+              </div>
+              <span className="badge badge-green">RESCUE</span>
+            </div>
+
+            <div className="fab-glass-dark fab-bot-row">
+              <div>
+                <strong>Grid Runner</strong>
+                <div style={{ fontSize: '13px', color: '#b7d2ce' }}>
+                  Terkena pangkas 50% di lampu KUNING dan blokir jual di lampu MERAH.
+                </div>
+              </div>
+              <span className="badge badge-yellow">THROTTLE</span>
+            </div>
+
+            <div className="fab-glass-dark fab-bot-row">
+              <div>
+                <strong>Range Keeper</strong>
+                <div style={{ fontSize: '13px', color: '#b7d2ce' }}>
+                  Dibatasi kuota <span className="mono">perTxCap</span> dan batas harian UTC 00:00.
+                </div>
+              </div>
+              <span className="badge badge-yellow">CAPPED</span>
+            </div>
+
+            <div className="fab-glass-dark fab-bot-row">
+              <div>
+                <strong>Whale Bot</strong>
+                <div style={{ fontSize: '13px', color: '#b7d2ce' }}>
+                  Order jual besar ditolak <span className="mono">CircuitBreakerRed</span> di pool.
+                </div>
+              </div>
+              <span className="badge badge-red">BLOCKED</span>
+            </div>
+          </div>
+
+          <div className="fab-rules-strip">
+            <div className="fab-rule-item">
+              <strong>ENKRIPSI NIAT</strong>
+              <span className="mono">encSizeUsd</span>, <span className="mono">encIsSell</span>,{' '}
+              <span className="mono">encBucket</span> ditolak ACL bila dibaca akun luar.
+            </div>
+            <div className="fab-rule-item">
+              <strong>HIMPUNAN KECIL</strong>
+              Bila hanya 2 agen mengirim saat MERAH, arah rekan bisa ditebak.
+            </div>
+            <div className="fab-rule-item">
+              <strong>SWAP PASCA-REM</strong>
+              Swap ERC-20 yang lolos rem tetap tampak di rantai hingga token rahasia.
+            </div>
+            <div className="fab-rule-item">
+              <strong>ANTI KUNCI DANA</strong>
+              <span className="mono">withdrawAll()</span> dan{' '}
+              <span className="mono">revokeAgent()</span> pemilik selalu jalan saat MERAH.
+            </div>
+          </div>
+        </section>
+
+        {/* Island 5: Two Doors */}
+        <section id="akses" className="fab-island fab-island-light fab-section-pad">
+          <div className="fab-section-kicker fab-section-kicker-dark">04 · Dua Mode Pengujian</div>
+          <h2 className="fab-display-h2">Dua pintu. Bukti yang sama.</h2>
+
+          <div className="fab-doors-grid">
+            <div className="fab-door-card">
+              <div>
+                <div className="fab-mono-eyebrow">TANPA DOMPET · LANGSUNG JALAN</div>
+                <h3 style={{ fontSize: '1.35rem', margin: '8px 0' }}>Simulasi Lokal Interaktif</h3>
+                <p style={{ margin: 0, color: '#3e5754', fontSize: '14.5px' }}>
+                  Jalankan skenario Normal, Kuning, dan Flash Crash dari browser, uji bukti KMS
+                  simulasi, dan lihat penolakan <span className="mono">CircuitBreakerRed</span> di
+                  brankas.
+                </p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="fab-btn-brand"
+                  onClick={() => onEnterWorkbench('arena')}
+                >
+                  Masuk Arena &amp; Epoch
+                </button>
+                <button
+                  type="button"
+                  className="fab-btn-pill-light"
+                  onClick={() => onEnterWorkbench('mandate')}
+                >
+                  Panel Brankas
+                </button>
+              </div>
+            </div>
+
+            <div className="fab-door-card">
+              <div>
+                <div className="fab-mono-eyebrow">CHAIN ID 97 · PUBLIK READ-ONLY</div>
+                <h3 style={{ fontSize: '1.35rem', margin: '8px 0' }}>Inspeksi &amp; Testnet BSC</h3>
+                <p style={{ margin: 0, color: '#3e5754', fontSize: '14.5px' }}>
+                  Buka layar Bukti Publik tanpa login dompet, atau sambungkan dompet pada jaringan
+                  BSC Testnet (97) dengan penjaga akun otomatis.
+                </p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="fab-pill-btn-dark"
+                  onClick={() => onEnterWorkbench('proof')}
+                >
+                  Buka Bukti Publik
+                </button>
+                <button
+                  type="button"
+                  className="fab-btn-pill-light"
+                  onClick={() => onEnterWorkbench('privacy')}
+                >
+                  <Lock size={14} aria-hidden="true" />
+                  <span>Privacy Inspector</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Island 6: Bold Deep-Teal Ticker */}
+        <section className="fab-island fab-island-teal" aria-label="Ringkasan status verifikasi">
+          <div className="fab-marquee-track">
+            <span>SIMULASI LOKAL TERVERIFIKASI</span>
+            <span>·</span>
+            <span>7.320 KASUS ACUAN NODE</span>
+            <span>·</span>
+            <span>35 TES KONTRAK FHEVM</span>
+            <span>·</span>
+            <span>HANYA SINYAL 2-BIT TERBUKA</span>
+            <span>·</span>
+            <span>CHAIN 97 MENUNGGU DOMPET tBNB</span>
+            <span>·</span>
+            <span>SIMULASI LOKAL TERVERIFIKASI</span>
+            <span>·</span>
+            <span>7.320 KASUS ACUAN NODE</span>
+            <span>·</span>
+            <span>35 TES KONTRAK FHEVM</span>
+            <span>·</span>
+            <span>HANYA SINYAL 2-BIT TERBUKA</span>
+            <span>·</span>
+            <span>CHAIN 97 MENUNGGU DOMPET tBNB</span>
+            <span>·</span>
           </div>
         </section>
       </main>
 
-      <footer
-        style={{
-          padding: '22px 20px',
-          background: 'var(--bg)',
-          color: 'var(--muted)',
-          fontSize: '13px',
-          borderTop: '1px solid var(--line)',
-        }}
-      >
-        <div
-          className="container-wide"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            gap: '12px',
-          }}
-        >
-          <span>
-            <ShieldCheck size={14} style={{ verticalAlign: '-2px', marginRight: '6px' }} aria-hidden="true" />
-            TahanArus · Rem kepanikan kolektif terenkripsi Zama FHEVM untuk BNB Smart Chain.
-          </span>
-          <span className="mono" style={{ fontSize: '12px' }}>
-            Inspirasi: AgentShield &amp; empruy · Lisensi BSD-3-Clause-Clear
-          </span>
+      {/* Island 7: Dark Footer */}
+      <footer className="fab-island fab-island-night fab-section-pad" style={{ marginTop: '12px' }}>
+        <div className="fab-footer-grid">
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, fontSize: '1.1rem' }}>
+              <ShieldCheck size={18} color="#b6f3c8" aria-hidden="true" />
+              <span>TahanArus</span>
+            </div>
+            <p style={{ color: '#b7d2ce', fontSize: '13.5px', marginTop: '10px', maxWidth: '38ch' }}>
+              Rem kepanikan kolektif terenkripsi Zama FHEVM untuk BNB Smart Chain. Inspirasi
+              AgentShield &amp; empruy. Lisensi BSD-3-Clause-Clear.
+            </p>
+          </div>
+
+          <div style={{ display: 'grid', gap: '8px', alignContent: 'start' }}>
+            <div className="fab-section-kicker" style={{ marginBottom: '2px' }}>
+              KONTRAK &amp; SKRIP LOKAL
+            </div>
+            <div style={{ fontSize: '13px', color: '#d7ebe7' }}>
+              TahanArusMesh · TahanArusVault · MockLiquidityPool · ProbeSignal
+            </div>
+            <a
+              href="https://github.com/theodhorex/TahanArus"
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: '#b6f3c8', fontSize: '13.5px', fontWeight: 600 }}
+            >
+              github.com/theodhorex/TahanArus →
+            </a>
+          </div>
+
+          <div style={{ display: 'grid', gap: '8px', alignContent: 'start' }}>
+            <div className="fab-section-kicker" style={{ marginBottom: '2px' }}>
+              VERIFIKASI SENDIRI
+            </div>
+            <code className="fab-footer-code">node tests/reference/uji-tahan-arus.mjs</code>
+            <code className="fab-footer-code">cd contracts && npm test</code>
+            <code className="fab-footer-code">cd web && npm test && npm run build</code>
+          </div>
         </div>
       </footer>
     </div>
