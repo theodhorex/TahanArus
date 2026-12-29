@@ -1,4 +1,4 @@
-import { AlertTriangle, PlugZap, Unplug, Cpu, Globe } from 'lucide-react';
+import { AlertTriangle, PlugZap, Unplug, Cpu, Globe, ArrowLeft } from 'lucide-react';
 import type { NetworkBarProps } from '../lib/componentContracts.ts';
 import { EXPECTED_CHAIN_ID } from '../lib/wagmi.ts';
 
@@ -14,7 +14,8 @@ export function NetworkBar({
   onConnectWallet,
   onDisconnectWallet,
   onSwitchToBscTestnet,
-}: NetworkBarProps) {
+  onOpenLanding,
+}: NetworkBarProps & { onOpenLanding?: () => void }) {
   const showWrongChainWarning = wallet.isConnected && !wallet.isCorrectNetwork;
   const showMissingDeployNotice = mode === 'testnet' && !hasLiveContracts;
 
@@ -48,6 +49,17 @@ export function NetworkBar({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {onOpenLanding && (
+              <button
+                type="button"
+                onClick={onOpenLanding}
+                aria-label="Kembali ke halaman beranda"
+                style={{ padding: '7px 11px', minHeight: '36px', fontSize: '13px' }}
+              >
+                <ArrowLeft size={14} aria-hidden="true" />
+                <span>Beranda</span>
+              </button>
+            )}
             <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
               <rect width="32" height="32" rx="7" fill="#006354" />
               <path

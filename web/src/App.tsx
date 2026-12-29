@@ -44,8 +44,10 @@ import { MandatePanel } from './components/MandatePanel.tsx';
 import { PrivacyInspector } from './components/PrivacyInspector.tsx';
 import { PublicProofView } from './components/PublicProofView.tsx';
 import { HonestLimitsFooter } from './components/HonestLimitsFooter.tsx';
+import { LandingPage, type WorkbenchTabKey } from './components/LandingPage.tsx';
 
-type TabKey = 'arena' | 'mandate' | 'privacy' | 'proof';
+type TabKey = WorkbenchTabKey;
+type AppView = 'landing' | 'workbench';
 
 const STORAGE_KEY = 'tahanarus.web.snapshot.v1';
 
@@ -102,6 +104,7 @@ function loadInitialSnapshot(nowSec: number): PersistedDemoSnapshot {
 
 export default function App() {
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
+  const [view, setView] = useState<AppView>('landing');
   const [mode, setMode] = useState<AppMode>('local');
   const [activeTab, setActiveTab] = useState<TabKey>('arena');
   const [activePreset, setActivePreset] = useState<ScenarioPresetKey | 'custom'>('red');
@@ -476,6 +479,23 @@ export default function App() {
     { key: 'proof', label: 'Bukti Publik', icon: FileCheck2 },
   ];
 
+  function handleEnterWorkbench(tab: TabKey) {
+    setActiveTab(tab);
+    setView('workbench');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }
+
+  if (view === 'landing') {
+    return (
+      <LandingPage
+        hasLiveContracts={liveContractsReady}
+        onEnterWorkbench={handleEnterWorkbench}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <NetworkBar
@@ -489,6 +509,12 @@ export default function App() {
         }}
         onDisconnectWallet={() => disconnect()}
         onSwitchToBscTestnet={() => switchChain?.({ chainId: EXPECTED_CHAIN_ID })}
+        onOpenLanding={() => {
+          setView('landing');
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+        }}
       />
 
       <main id="main-content">
