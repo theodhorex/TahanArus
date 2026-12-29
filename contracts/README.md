@@ -1,4 +1,4 @@
-# TahanArus · kontrak Probe dan Mesh
+# TahanArus · Probe, Mesh, Vault dan pool lokal
 
 ## Lokal · 29 Desember 2026
 
@@ -8,17 +8,32 @@ Basis [template resmi Zama](https://github.com/zama-ai/fhevm-hardhat-template/tr
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 npm run typecheck
-npm run test:mesh
+npm test
+node --import tsx --test scripts/tooling.test.ts
+node --import tsx scripts/run-bots.ts
 PROBE_MODE=local npx hardhat run scripts/probe-decrypt.ts
 ```
 
-Hasil pemasangan ulang dari lockfile memakai cache npm dengan opsi tambahan `--offline`. Empat berkas Solidity berhasil dikompilasi, TypeScript lulus, tes FHECounter 3/3, Probe 5/5 dan Mesh 8/8. Skrip lokal menguji alur masukan, izin baca, simulasi dan konfirmasi sinyal Kuning pada jaringan sementara 31337. Plugin memakai data simulasi terbuka di mesin lokal. Gunakan hanya masukan sintetis. Hasil ini tidak mengukur waktu relayer atau jaminan kerahasiaan BSC.
+Pemasangan ulang dari lockfile pada salinan bersih menggunakan cache npm dengan opsi tambahan `--offline`. Tujuh berkas Solidity berhasil dikompilasi dan pemeriksaan tipe lulus. Seluruh 35 tes Hardhat lulus, meliputi 3 FHECounter, 5 Probe, 8 Mesh, 10 Vault dan pool, serta 9 integrasi A01–A12. Sepuluh tes skrip Node terpisah juga lulus.
 
-Pada proyek lengkap saat pengujian, `npm test` juga menjalankan lima tes integrasi Mesh, total 21 lulus. A01–A06 mencakup sisi Mesh. A09 menguji waktu kedaluwarsa. A10 menguji bukti palsu, nilai salah, epoch salah dan pengulangan. A11 lokal menguji penolakan izin baca masukan dan enam agregat. Bukti brankas, browser dan transaksi BSC terpisah.
+Skrip empat bot mengukur penurunan harga spot sebelum pembelian penyeimbang sebesar 3,88% saat Hijau, 1,58% saat Kuning dan 0% saat Merah pada skenario sintetis. Skrip Probe lokal menguji masukan, izin baca, simulasi dan konfirmasi sinyal Kuning. Plugin FHEVM memakai data simulasi terbuka pada jaringan lokal 31337. Bukti dekripsi KMS, pemeriksaan A11 di browser dan transaksi nyata chain 97 tetap memerlukan uji terpisah.
 
-Acuan eksternal `node /home/theo/OpenBot/Shared/TahanArus/uji-tahan-arus.mjs` lulus 7.320 iterasi, empat pengulangan atas 1.830 kombinasi parameter. Fungsi acuan di `test/fixtures/risk.ts` menghasilkan keluaran identik saat dibandingkan pada 1.830 kombinasi tersebut. Kontrak diuji dengan skenario terpilih termasuk 4.499/4.500 dan 6.999/7.000 bps, serta pembulatan per komponen. Skor mentah hanya dihitung terbuka pada model acuan. Tes membandingkan warna hasil kontrak dan tidak membuka skor FHE.
+Acuan `node ../tests/reference/uji-tahan-arus.mjs` lulus 7.320 iterasi, empat pengulangan atas 1.830 kombinasi parameter. Fungsi acuan di `test/fixtures/risk.ts` menghasilkan keluaran identik saat dibandingkan pada 1.830 kombinasi tersebut. Kontrak diuji dengan skenario terpilih termasuk 4.499/4.500 dan 6.999/7.000 bps, serta pembulatan per komponen. Skor mentah hanya dihitung terbuka pada model acuan. Tes membandingkan warna hasil kontrak dan tidak membuka skor FHE.
 
-## Integrasi
+## Vault dan pool lokal
+
+Jalankan `npm test -- nodejs test/TahanArusVault.ts` untuk menguji Vault dan empat pasar. [Tes integrasi dan simulasi empat bot](scripts/README.md) memakai API yang sama.
+
+1. Buat `MockUSDC()`, `MockLiquidityPool(token)`, lalu `TahanArusVault(mesh, pool)`. Pool menyediakan mBNB, mBTCB, mETH dan mCAKE pada indeks 0–3. Pembuat menerima 10 juta unit tiap token lokal. Semuanya memakai enam desimal, jadi 50 unit ditulis `50_000_000n`.
+2. Penyedia menyetujui jumlah yang sama untuk MockUSDC dan aset pasar, lalu memanggil `seed(market, liquidity)` sekali per pasar. Likuiditas demo ini permanen. Gunakan token uji saja. Pool tanpa biaya memakai rumus hasil `floor(amount × reserveOut / (reserveIn + amount))`. Fungsi `quote(market, amount, isSell)` mengembalikan hasil dan selisih terhadap harga spot sebelum transaksi dalam basis poin.
+3. Pemilik menyetujui setoran ke Vault, lalu memanggil `deposit(amount)` untuk MockUSDC dan `depositAsset(market, amount)` untuk aset jual. Pemilik menetapkan `setMandate(agent, perTxCap, dailyCap, expiry, allowedPool)` dengan waktu Unix dalam detik. Mandat berlaku hingga detik expiry, termasuk detik itu sendiri.
+4. Agen memanggil `executeSwapOrGuard(pool, amount, isSell)` untuk mBNB atau `executeForMarket(pool, amount, isSell, market, minOut)` untuk memilih pasar dan hasil minimum. Jual memakai aset sebagai masukan, beli memakai MockUSDC. Hasil tetap di Vault. Jumlah eksekusi terlihat di transaksi token. Niat terenkripsi tidak diteruskan oleh Mesh.
+5. Kuota per agen menjumlahkan unit masukan kedua arah di semua pasar, tanpa konversi harga ke USD. Penggantian mandat tidak menghapus pemakaian. Hari baru dimulai pukul 00.00 UTC atau 07.00 WIB. Kuning membagi dua batas terkecil antara sisa harian dan batas transaksi, dibulatkan ke bawah. Merah memblokir jual selama sinyal efektif masih aktif.
+6. Pemilik dapat memanggil `revokeAgent(agent)` dan `withdrawAll()` tanpa pemeriksaan sinyal. Penarikan memindahkan kelima saldo ke pemilik. Penarikan sendiri tidak mencabut mandat. Cabut mandat yang tidak diinginkan sebelum mengisi ulang.
+
+MockUSDC hanya dipakai untuk pengujian ERC-20 lokal. Keputusan token BSC menunggu T05. Kontrak ini belum mendukung transfer rahasia ERC-7984.
+
+## Integrasi Mesh
 
 `TahanArusMesh()` memakai pengirim transaksi pembuatan sebagai admin. ABI hasil build tersedia di `artifacts/contracts/TahanArusMesh.sol/TahanArusMesh.json`.
 
