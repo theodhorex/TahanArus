@@ -39,6 +39,10 @@ npm run build
 
 Pemeriksaan peramban lokal (`1280x800` desktop dan `360x780` seluler) memverifikasi alur `Flash Crash (Merah)` -> tutup epoch -> bukti KMS simulasi -> verifikasi sinyal `MERAH` -> penolakan jual `CircuitBreakerRed` di brankas -> pembelian penyelamatan `A07` lolos -> penolakan dekripsi akun luar `A11` -> layar bukti publik tanpa login dompet serta persistensi muat ulang `A14`, tanpa gulir horizontal (`overflowX: false`).
 
+### Halaman beranda / landing page (`web/`)
+
+Halaman beranda TahanArus (`LandingPage.tsx`, `HalftoneCascadeCanvas.tsx`, `landing.css`) lulus verifikasi peramban headless pada `1440x900` desktop, `360x780` seluler (`overflowX: false`), serta mode `prefers-reduced-motion: reduce` (merender frame statis kanvas halftone tanpa error). Pengujian interaktif memverifikasi pratinjau sinyal `Hijau / Kuning / Merah` dan transisi dua arah ke workbench (`Arena & Epoch` ↔ `Beranda`) tanpa galat konsol.
+
 ## BSC Testnet
 
 Belum ada transaksi proyek atau bukti dekripsi di chain 97 pada pemeriksaan ini. Transaksi dompet nyata di mode Testnet BSC dan deployment hosting HTTPS publik (`T22`) menunggu dompet uji `T01` serta persetujuan Theo.
