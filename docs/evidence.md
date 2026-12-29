@@ -41,7 +41,7 @@ Pemeriksaan peramban lokal (`1280x800` desktop dan `360x780` seluler) memverifik
 
 ### Halaman beranda / landing page (`web/`)
 
-Halaman beranda TahanArus (`LandingPage.tsx`, `HalftoneCascadeCanvas.tsx`, `landing.css`) lulus verifikasi peramban headless pada `1440x900` desktop, `360x780` seluler (`overflowX: false`), serta mode `prefers-reduced-motion: reduce` (merender frame statis kanvas halftone tanpa error). Pengujian interaktif memverifikasi pratinjau sinyal `Hijau / Kuning / Merah` dan transisi dua arah ke workbench (`Arena & Epoch` ↔ `Beranda`) tanpa galat konsol.
+Halaman beranda TahanArus (`LandingPage.tsx`, `IsometricCipherCube.tsx`, `landing.css`) menggunakan pulau `rounded-[30px]` bergantian terang dan malam deep-teal, tipografi variabel `Archivo`, serta klaster 27 kubus isometrik interaktif. Lulus pengujian unit `7/7`, pemeriksaan tipe, `vite build`, dan verifikasi peramban headless pada `1440x900` desktop serta `360x780` seluler (`overflowX: false`), termasuk alur 5 tahap interaktif, pratinjau matriks 4 bot `Hijau / Kuning / Merah`, serta navigasi dua arah `Beranda` ↔ `Arena & Epoch` tanpa galat konsol.
 
 ## BSC Testnet
 
