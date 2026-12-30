@@ -61,13 +61,11 @@ export function NetworkBar({
               </button>
             )}
             <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-              <rect width="32" height="32" rx="7" fill="#006354" />
-              <path
-                d="M8 16h16M16 8v16M10.5 10.5l11 11"
-                stroke="#b6f3c8"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
+              <rect width="32" height="32" rx="7" fill="#0e1f1c" />
+              <rect x="6" y="14.5" width="7" height="3" rx="1.5" fill="#f4d898" />
+              <rect x="15" y="7" width="3" height="18" rx="1.5" fill="#e7bd64" />
+              <rect x="20" y="10.5" width="6.5" height="2.6" rx="1.3" fill="#e7bd64" />
+              <rect x="20" y="18.9" width="4.2" height="2.6" rx="1.3" fill="#a56e36" />
             </svg>
             <div>
               <div
